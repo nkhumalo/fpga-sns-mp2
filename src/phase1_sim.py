@@ -34,7 +34,7 @@ def quantize_int16(tensor):
             appropiate for pico-ice fpga
     """
     max_val = np.max(np.abs(tensor))
-    print(f"This is max_val:{max_val}.")
+    #print(f"This is max_val:{max_val}.")
     if max_val == 0:
         return np.zeros_like(tensor, dtype=np.int16), 1.0
     scale = 32767.0 / max_val
@@ -51,9 +51,10 @@ def hardware_mac_stage(tensor_int16, mo_int16, tensor_scale, mo_scale, axis):
                  tensor_scale (scale factor to obtain fpga appropiate tensor),
                  mo_scale (scale factor to obtain fpga appropiate matrix),
                  axis tensor dimension for dot product)
-    Description: multiplies and accumulates two 16-bit integer
-    inputs into a 32-bit accumulator (SB_MAC16), then right-shifts the 32-bit
-    results back down to 16-bit integers to fit in on-chip SRAM
+    Description: simulation of AO to MO transformation on fpga. 
+                 multiplies and accumulates two 16-bit integer
+                 inputs into a 32-bit accumulator (SB_MAC16), then right-shifts the 32-bit
+                 results back down to 16-bit integers to fit in on-chip SRAM
     Output: tuple[np.ndarray, float, int]
     
     """
@@ -62,14 +63,12 @@ def hardware_mac_stage(tensor_int16, mo_int16, tensor_scale, mo_scale, axis):
         mo_int16.astype(np.int32),
         axes=([axis], [0])
     )
-    #print(f"this is accum32 : {accum_int32}")
-    # Move contracted MO index back into position or keep sequential order
-    # Note: tensordot appends the new axis at the end; doing 4 times on axis=0 cycles (p,q,r,s) -> (i,j,k,l)!
-    
-    # Requantize 32-bit accumulator output back to 16-bit SPRAM storage
     # Real FPGA equivalent: arithmetic right-shift (>>> shift_bits), or host/MCU block-floating rescale
     max_acc = np.max(np.abs(accum_int32))
-    shift_bits = max(0, int(np.ceil(np.log2(max_acc / 32767.0)))) if max_acc > 0 else 0
+    if max_acc > 0:
+        shift_bits = max(0, int(np.ceil(np.log2(max_acc / 32767.0)))) 
+    else:
+        shift_bits = 0
     
     requantized_int16 = np.right_shift(accum_int32, shift_bits).astype(np.int16)
     new_scale = (tensor_scale * mo_scale) / (2 ** shift_bits)
