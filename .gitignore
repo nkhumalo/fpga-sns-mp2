@@ -1,0 +1,23 @@
+# Python & Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# External cloned repos (keep DESRES repo separate)
+desres-repo/sns-mp2/
+
+# FPGA synthesis / simulation outputs (Phase 2)
+*.bin
+*.asc
+*.json
+*.vcd
+*.out
+
+# Pico C SDK / Firmware build folders (Phase 3)
+build/
+*.uf2
+
+# macOS & Editor clutter
+.DS_Store
+.vscode/
