@@ -75,55 +75,55 @@ def hardware_mac_stage(tensor_int16, mo_int16, tensor_scale, mo_scale, axis):
     return requantized_int16, new_scale, shift_bits
 
 
-hardware_test = hardware_mac_stage(np.array([-32767,   8601,    205]), np.array([12, 12, 12]), np.float64(819.175), 1000, 0)
+# hardware_test = hardware_mac_stage(np.array([-32767,   8601,    205]), np.array([12, 12, 12]), np.float64(819.175), 1000, 0)
 
 
 
 # 3. Execute 4 Sequential O(N^5) Quarter-Transformations (Exact FPGA Pipeline)
-# eri_q, eri_scale = quantize_int16(eri_ao)
-# mo_q, mo_scale = quantize_int16(mo_coeff)
+eri_q, eri_scale = quantize_int16(eri_ao)
+mo_q, mo_scale = quantize_int16(mo_coeff)
 
-# # Note: For MP2, we only need (i, a | j, b) where i,j are occupied (10) and a,b are virtual (4)!
-# # Slicing MO coefficients into occupied & virtual cuts FPGA compute & RAM by >70%!
-# mo_occ_q, occ_scale = quantize_int16(mo_coeff[:, :nocc])
-# mo_vir_q, vir_scale = quantize_int16(mo_coeff[:, nocc:])
+# Note: For MP2, we only need (i, a | j, b) where i,j are occupied (10) and a,b are virtual (4)!
+# Slicing MO coefficients into occupied & virtual cuts FPGA compute & RAM by >70%!
+mo_occ_q, occ_scale = quantize_int16(mo_coeff[:, :nocc])
+mo_vir_q, vir_scale = quantize_int16(mo_coeff[:, nocc:])
 
-# # Pass 1: (p,q,r,s) x C_pi -> (q,r,s,i)
-# t1, s1, sh1 = hardware_mac_stage(eri_q, mo_occ_q, eri_scale, occ_scale, axis=0)
-# # Pass 2: (q,r,s,i) x C_qa -> (r,s,i,a)
-# t2, s2, sh2 = hardware_mac_stage(t1, mo_vir_q, s1, vir_scale, axis=0)
-# # Pass 3: (r,s,i,a) x C_rj -> (s,i,a,j)
-# t3, s3, sh3 = hardware_mac_stage(t2, mo_occ_q, s2, occ_scale, axis=0)
-# # Pass 4: (s,i,a,j) x C_sb -> (i,a,j,b)
-# iajb_int16, final_scale, sh4 = hardware_mac_stage(t3, mo_vir_q, s3, vir_scale, axis=0)
+# Pass 1: (p,q,r,s) x C_pi -> (q,r,s,i)
+t1, s1, sh1 = hardware_mac_stage(eri_q, mo_occ_q, eri_scale, occ_scale, axis=0)
+# Pass 2: (q,r,s,i) x C_qa -> (r,s,i,a)
+t2, s2, sh2 = hardware_mac_stage(t1, mo_vir_q, s1, vir_scale, axis=0)
+# Pass 3: (r,s,i,a) x C_rj -> (s,i,a,j)
+t3, s3, sh3 = hardware_mac_stage(t2, mo_occ_q, s2, occ_scale, axis=0)
+# Pass 4: (s,i,a,j) x C_sb -> (i,a,j,b)
+iajb_int16, final_scale, sh4 = hardware_mac_stage(t3, mo_vir_q, s3, vir_scale, axis=0)
 
-# eri_iajb_hw = iajb_int16.astype(np.float64) / final_scale
+eri_iajb_hw = iajb_int16.astype(np.float64) / final_scale
 
-# # 4. Compute MP2 Opposite-Spin (OS) & Same-Spin (SS) Correlation Energies
-# e_occ = mo_energy[:nocc]
-# e_vir = mo_energy[nocc:]
-# # Energy denominator: e_i + e_j - e_a - e_b
-# denom = e_occ[:, None, None, None] - e_vir[None, :, None, None] + \
-#         e_occ[None, None, :, None] - e_vir[None, None, None, :]
+# 4. Compute MP2 Opposite-Spin (OS) & Same-Spin (SS) Correlation Energies
+e_occ = mo_energy[:nocc]
+e_vir = mo_energy[nocc:]
+# Energy denominator: e_i + e_j - e_a - e_b
+denom = e_occ[:, None, None, None] - e_vir[None, :, None, None] + \
+        e_occ[None, None, :, None] - e_vir[None, None, None, :]
 
-# # Exact Float64 Reference (ia|jb)
-# eri_iajb_ref = np.einsum('pi,qa,rj,sb,pqrs->iajb',
-#                          mo_coeff[:, :nocc], mo_coeff[:, nocc:],
-#                          mo_coeff[:, :nocc], mo_coeff[:, nocc:], eri_ao)
+# Exact Float64 Reference (ia|jb)
+eri_iajb_ref = np.einsum('pi,qa,rj,sb,pqrs->iajb',
+                         mo_coeff[:, :nocc], mo_coeff[:, nocc:],
+                         mo_coeff[:, :nocc], mo_coeff[:, nocc:], eri_ao)
 
-# def calc_mp2_spin_components(iajb, d):
-#     # Opposite-Spin: sum_{iajb} (ia|jb)^2 / denom
-#     e_os = np.sum((iajb ** 2) / d)
-#     # Same-Spin: sum_{iajb} (ia|jb) * [(ia|jb) - (ib|ja)] / denom
-#     ibja = np.swapaxes(iajb, 1, 3)
-#     e_ss = np.sum(iajb * (iajb - ibja) / d)
-#     return e_os, e_ss, e_os + e_ss
+def calc_mp2_spin_components(iajb, d):
+    # Opposite-Spin: sum_{iajb} (ia|jb)^2 / denom
+    e_os = np.sum((iajb ** 2) / d)
+    # Same-Spin: sum_{iajb} (ia|jb) * [(ia|jb) - (ib|ja)] / denom
+    ibja = np.swapaxes(iajb, 1, 3)
+    e_ss = np.sum(iajb * (iajb - ibja) / d)
+    return e_os, e_ss, e_os + e_ss
 
-# os_ref, ss_ref, tot_ref = calc_mp2_spin_components(eri_iajb_ref, denom)
-# os_hw, ss_hw, tot_hw = calc_mp2_spin_components(eri_iajb_hw, denom)
+os_ref, ss_ref, tot_ref = calc_mp2_spin_components(eri_iajb_ref, denom)
+os_hw, ss_hw, tot_hw = calc_mp2_spin_components(eri_iajb_hw, denom)
 
-# print(f"Bit-shifts per stage: [{sh1}, {sh2}, {sh3}, {sh4}]")
-# print(f"PySCF Native MP2 Total:  {pt.e_corr:.8f} Ha")
-# print(f"Float64 Ref  MP2 Total:  {tot_ref:.8f} Ha (OS: {os_ref:.6f}, SS: {ss_ref:.6f})")
-# print(f"16-bit FPGA  MP2 Total:  {tot_hw:.8f} Ha (OS: {os_hw:.6f}, SS: {ss_hw:.6f})")
-# print(f"Absolute MP2 Error:      {abs(tot_ref - tot_hw)*1000:.4f} mHa")
+print(f"Bit-shifts per stage: [{sh1}, {sh2}, {sh3}, {sh4}]")
+print(f"PySCF Native MP2 Total:  {pt.e_corr:.8f} Ha")
+print(f"Float64 Ref  MP2 Total:  {tot_ref:.8f} Ha (OS: {os_ref:.6f}, SS: {ss_ref:.6f})")
+print(f"16-bit FPGA  MP2 Total:  {tot_hw:.8f} Ha (OS: {os_hw:.6f}, SS: {ss_hw:.6f})")
+print(f"Absolute MP2 Error:      {abs(tot_ref - tot_hw)*1000:.4f} mHa")
