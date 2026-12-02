@@ -83,7 +83,6 @@ def hardware_mac_stage(tensor_int16, mo_int16, tensor_scale, mo_scale, axis):
 eri_q, eri_scale = quantize_int16(eri_ao)
 mo_q, mo_scale = quantize_int16(mo_coeff)
 
-# Note: For MP2, we only need (i, a | j, b) where i,j are occupied (10) and a,b are virtual (4)!
 # Slicing MO coefficients into occupied & virtual cuts FPGA compute & RAM by >70%!
 mo_occ_q, occ_scale = quantize_int16(mo_coeff[:, :nocc])
 mo_vir_q, vir_scale = quantize_int16(mo_coeff[:, nocc:])
