@@ -15,23 +15,23 @@ mol = gto.M(
     verbose=0
 )
 
-mf = scf.RHF(mol).run()
-pt = mp.MP2(mf).run()
+mf = scf.RHF(mol).run() # mean field
+pt = mp.MP2(mf).run()  # pertubation theory
 
 mo_coeff = mf.mo_coeff
 mo_energy = mf.mo_energy
-eri_ao = mol.intor('int2e')  # Shape: (14, 14, 14, 14)
+eri_ao = mol.intor('int2e')  # shape: (14, 14, 14, 14)
 nocc = mol.nelectron // 2    # 10 doubly-occupied orbitals
 
 # 2. Dynamic Range Quantization Helper (Float64 <-> Int16)
 def quantize_int16(tensor):
     """
-    Argument: tensor (np.array of floating pt numbers)
+    Argument: tensor (np.array of floating pt numbers from electron repulsion)
     Description: scales largest number to 16-bit max. then 
-    proportionately scales other numbers to maintain max precision
-    on the pico-ice fpga 
+                 proportionately scales other numbers to maintain max precision
+                 on the pico-ice fpga 
     Output: tensor with scaled values and the scale used to get tensor
-    appropiate for pico-ice fpga
+            appropiate for pico-ice fpga
     """
     max_val = np.max(np.abs(tensor))
     print(f"This is max_val:{max_val}.")
@@ -45,14 +45,24 @@ print(f"This is a test of the quantize_int16: {quantize_test}")
 
 # Hardware MAC Simulation: 16-bit x 16-bit -> 32-bit signed accumulator, then requantize to 16-bit
 def hardware_mac_stage(tensor_int16, mo_int16, tensor_scale, mo_scale, axis):
-    # Cast strictly to int32 to verify zero overflow in Lattice SB_MAC16 32-bit accumulators
-    #print(f" These are the hardwareMac arguments: {tensor_int16}, {mo_int16}, {tensor_scale}, {mo_scale}, hi {axis}")
-    accum_int32 = np.tensordot(
+    """
+    Argument(s): tensor_int16 (4D electron repulsion tensor), 
+                 mo_int16 (2D MO weight matrix), 
+                 tensor_scale (scale factor to obtain fpga appropiate tensor),
+                 mo_scale (scale factor to obtain fpga appropiate matrix),
+                 axis tensor dimension for dot product)
+    Description: multiplies and accumulates two 16-bit integer
+    inputs into a 32-bit accumulator (SB_MAC16), then right-shifts the 32-bit
+    results back down to 16-bit integers to fit in on-chip SRAM
+    Output: tuple[np.ndarray, float, int]
+    
+    """
+    accum_int32 = np.tensordot(         # 16 x 16 int32 stored in accumulator
         tensor_int16.astype(np.int32),
         mo_int16.astype(np.int32),
         axes=([axis], [0])
     )
-    print(f"this is accum32 : {accum_int32}")
+    #print(f"this is accum32 : {accum_int32}")
     # Move contracted MO index back into position or keep sequential order
     # Note: tensordot appends the new axis at the end; doing 4 times on axis=0 cycles (p,q,r,s) -> (i,j,k,l)!
     
