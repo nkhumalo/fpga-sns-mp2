@@ -12,3 +12,7 @@ module mac16_unit (
     input  wire signed [31:0] acc_raw,   // raw 32-bit accumulator
     output wire signed [15:0] quant_out  // shifted int16 ready for SRAM       
 );
+
+wire [15:0] mac_out_hi;
+wire [15:0] mac_out_lo;
+assign acc_raw = {mac_out_hi, mac_out_lo};
