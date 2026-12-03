@@ -13,6 +13,7 @@ module mac16_unit (
     output wire signed [15:0] quant_out  // shifted int16 ready for SRAM       
 );
 
-wire [15:0] mac_out_hi;
-wire [15:0] mac_out_lo;
-assign acc_raw = {mac_out_hi, mac_out_lo};
+wire [15:0] mac_out_hi; // upper 16 wires
+wire [15:0] mac_out_lo; // lower 16 wires
+assign acc_raw = {mac_out_hi, mac_out_lo}; // concatenation of high and low wires
+
