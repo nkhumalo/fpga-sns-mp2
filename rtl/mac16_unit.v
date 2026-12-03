@@ -2,9 +2,9 @@
 `default_nettype none
 
 module mac16_unit (
+    input  wire               clk,
     input  wire               rst,
     input  wire               clear_acc, // 1 clock cycle to reset flip flops and accumulator
-    input  wire               clk,
     input  wire               valid_in,  // valid a_in and b_in pair arrives
     input  wire signed [15:0] a_in,      // tensor_int16 from SPRAM
     input  wire signed [15:0] b_in,      // mo_int from Block RAM
