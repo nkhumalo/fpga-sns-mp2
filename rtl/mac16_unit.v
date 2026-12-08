@@ -28,14 +28,14 @@ SB_MAC16 #(
     .BOT_8x8_MULT_REG(1'b0),
     .PIPELINE_16x16_MULT_REG1(1'b0),
     .PIPELINE_16x16_MULT_REG2(1'b0),
-    .TOP_OUTPUT_SELECT(2'b01),       // 01 = 16-bit accumulator upper half
-    .TOP_ADDSUB_LOWERINPUT(2'b10),   // 10 = Multiplier upper 16 bits
-    .TOP_ADDSUB_UPPERINPUT(1'b0),    // 0  = Feedback from upper accumulator
-    .TOP_ADDSUB_CARRYSELECT(2'b10),  // 10 = Carry-in cascaded from lower 16-bit adder
-    .BOT_OUTPUT_SELECT(2'b01),       // 01 = 16-bit accumulator lower half
-    .BOT_ADDSUB_LOWERINPUT(2'b10),   // 10 = Multiplier lower 16 bits
-    .BOT_ADDSUB_UPPERINPUT(1'b0),    // 0  = Feedback from lower accumulator
-    .BOT_ADDSUB_CARRYSELECT(2'b00),  // 00 = Constant 0 carry-in
+    .TOPOUTPUT_SELECT(2'b01),       // 01 = 16-bit accumulator upper half
+    .TOPADDSUB_LOWERINPUT(2'b10),   // 10 = Multiplier upper 16 bits
+    .TOPADDSUB_UPPERINPUT(1'b0),    // 0  = Feedback from upper accumulator
+    .TOPADDSUB_CARRYSELECT(2'b10),  // 10 = Carry-in cascaded from lower 16-bit adder
+    .BOTOUTPUT_SELECT(2'b01),       // 01 = 16-bit accumulator lower half
+    .BOTADDSUB_LOWERINPUT(2'b10),   // 10 = Multiplier lower 16 bits
+    .BOTADDSUB_UPPERINPUT(1'b0),    // 0  = Feedback from lower accumulator
+    .BOTADDSUB_CARRYSELECT(2'b00),  // 00 = Constant 0 carry-in
     .MODE_8x8(1'b0),                 // 0  = Full 16x16 multiplier mode
     .A_SIGNED(1'b1),                 // 1  = Signed two's complement Port A
     .B_SIGNED(1'b1)                  // 1  = Signed two's complement Port B
