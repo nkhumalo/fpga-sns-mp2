@@ -9,7 +9,7 @@ module mac16_unit (
     input  wire signed [15:0] a_in,      // tensor_int16 from SPRAM
     input  wire signed [15:0] b_in,      // mo_int from Block RAM
     input  wire        [4:0]  shift_amt, // 5 wires ot hold number up to 32 that we need to shift prior to going 32 bit accum -> 16 bit SPRAM
-    input  wire signed [31:0] acc_raw,   // raw 32-bit accumulator
+    output wire signed [31:0] acc_raw,   // raw 32-bit accumulator
     output wire signed [15:0] quant_out  // shifted int16 ready for SRAM       
 );
 
