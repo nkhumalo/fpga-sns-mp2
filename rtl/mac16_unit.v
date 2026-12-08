@@ -76,4 +76,5 @@ assign quant_out = (shifted >  32'sd32767) ?  16'sd32767 :
                    (shifted < -32'sd32768) ? -16'sd32768 :
                    shifted[15:0];
 
-end module
+endmodule
+`default_nettype wire
