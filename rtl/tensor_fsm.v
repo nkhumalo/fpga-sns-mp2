@@ -1,6 +1,5 @@
 // rtl/tensor_fsm.v
 // Hardware Finite State Machine (Control Unit) for 4-Pass AO-to-MO Tensor Contraction
-// Automatically executes Pass 1 (A->B), Pass 2 (B->A), Pass 3 (A->B), Pass 4 (B->A)
 `default_nettype none
 
 module tensor_fsm #(
@@ -10,91 +9,63 @@ module tensor_fsm #(
 ) (
     input  wire        clk,
     input  wire        rst,
-    input  wire        start,      // Pulse 1 cycle to launch all 4 passes
-    output reg         busy,       // High while the 4 passes are running
-    output reg         done,       // Pulses high when Pass 4 finishes
+    input  wire        start,
+    output reg         busy,
+    output reg         done,
 
-    // Per-pass bit-shift amounts from host
     input  wire [4:0]  shift_p1,
     input  wire [4:0]  shift_p2,
     input  wire [4:0]  shift_p3,
     input  wire [4:0]  shift_p4,
 
-    // Control signals to spram_pingpong
     output wire        a_to_b,
     output reg  [15:0] rd_addr,
     output reg         wr_en,
     output reg  [15:0] wr_addr,
 
-    // Control signal to mo_bram
     output reg  [7:0]  bram_addr,
 
-    // Control signals to mac16_unit
     output reg         clear_acc,
     output reg         valid_in,
     output reg  [4:0]  shift_amt
 );
 
-    // Precomputed dimension constants for the 4 passes (Vir-First: V, O, V, O)
-    localparam [15:0] R_P1 = N * N * N;           // 2744 for Water Dimer
-    localparam [15:0] R_P2 = N * N * NVIR;        // 784
-    localparam [15:0] R_P3 = N * NVIR * NOCC;     // 560
-    localparam [15:0] R_P4 = NVIR * NOCC * NVIR;  // 160
+    localparam [15:0] R_P1 = N * N * N;
+    localparam [15:0] R_P2 = N * N * NVIR;
+    localparam [15:0] R_P3 = N * NVIR * NOCC;
+    localparam [15:0] R_P4 = NVIR * NOCC * NVIR;
 
-    localparam [7:0]  MO_OCC_BASE = 0;            // mo_occ starts at BRAM[0]
-    localparam [7:0]  MO_VIR_BASE = N * NOCC;     // mo_vir starts at BRAM[140]
+    localparam [7:0]  MO_OCC_BASE = 0;
+    localparam [7:0]  MO_VIR_BASE = N * NOCC;
 
-    // FSM States
     localparam [2:0] S_IDLE       = 3'd0;
     localparam [2:0] S_PREP       = 3'd1;
     localparam [2:0] S_STREAM     = 3'd2;
     localparam [2:0] S_FINISH_MAC = 3'd3;
-    localparam [2:0] S_WRITE      = 3'd4;
+    localparam [2:0] S_LATCH      = 3'd4; // Pipeline stage: latch shifted int16 before SRAM write
+    localparam [2:0] S_WRITE      = 3'd5;
 
     reg [2:0]  state    = S_IDLE;
-    reg [1:0]  pass_idx = 2'd0;   // 0=Pass1, 1=Pass2, 2=Pass3, 3=Pass4
-    reg [15:0] r_idx    = 16'd0;  // Outer loop: 0 .. cur_R - 1
-    reg [7:0]  k_idx    = 8'd0;   // Middle loop: 0 .. cur_K - 1
-    reg [4:0]  p_cnt    = 5'd0;   // Inner dot-product loop: 0 .. N - 1
+    reg [1:0]  pass_idx = 2'd0;
+    reg [15:0] r_idx    = 16'd0;
+    reg [7:0]  k_idx    = 8'd0;
+    reg [4:0]  p_cnt    = 5'd0;
 
-    // Even passes (0, 2) read Bank A -> write Bank B; Odd passes (1, 3) read Bank B -> write Bank A
     assign a_to_b = (pass_idx == 2'd0) || (pass_idx == 2'd2);
 
-    // Lookup current pass bounds (cur_R, cur_K, cur_mo_base, shift_amt)
     reg [15:0] cur_R;
     reg [7:0]  cur_K;
     reg [7:0]  cur_mo_base;
 
     always @(*) begin
         case (pass_idx)
-            2'd0: begin
-                cur_R       = R_P1;
-                cur_K       = NVIR[7:0];
-                cur_mo_base = MO_VIR_BASE;
-                shift_amt   = shift_p1;
-            end
-            2'd1: begin
-                cur_R       = R_P2;
-                cur_K       = NOCC[7:0];
-                cur_mo_base = MO_OCC_BASE;
-                shift_amt   = shift_p2;
-            end
-            2'd2: begin
-                cur_R       = R_P3;
-                cur_K       = NVIR[7:0];
-                cur_mo_base = MO_VIR_BASE;
-                shift_amt   = shift_p3;
-            end
-            default: begin
-                cur_R       = R_P4;
-                cur_K       = NOCC[7:0];
-                cur_mo_base = MO_OCC_BASE;
-                shift_amt   = shift_p4;
-            end
+            2'd0: begin cur_R = R_P1; cur_K = NVIR[7:0]; cur_mo_base = MO_VIR_BASE; shift_amt = shift_p1; end
+            2'd1: begin cur_R = R_P2; cur_K = NOCC[7:0]; cur_mo_base = MO_OCC_BASE; shift_amt = shift_p2; end
+            2'd2: begin cur_R = R_P3; cur_K = NVIR[7:0]; cur_mo_base = MO_VIR_BASE; shift_amt = shift_p3; end
+            default: begin cur_R = R_P4; cur_K = NOCC[7:0]; cur_mo_base = MO_OCC_BASE; shift_amt = shift_p4; end
         endcase
     end
 
-    // Main Control State Machine
     always @(posedge clk) begin
         if (rst) begin
             state     <= S_IDLE;
@@ -127,7 +98,6 @@ module tensor_fsm #(
                     end
                 end
 
-                // Request element p=0 from both RAMs and clear MAC accumulator
                 S_PREP: begin
                     wr_en     <= 1'b0;
                     rd_addr   <= r_idx;
@@ -138,7 +108,6 @@ module tensor_fsm #(
                     state     <= S_STREAM;
                 end
 
-                // Stream elements p=0..N-1 into MAC at 1 element per clock cycle
                 S_STREAM: begin
                     clear_acc <= 1'b0;
                     valid_in  <= 1'b1;
@@ -151,14 +120,20 @@ module tensor_fsm #(
                     end
                 end
 
-                // Latch final p=N-1 product into accumulator and assert SRAM write enable
+                // Cycle 1: Final p=N-1 product lands in SB_MAC16 accumulator
                 S_FINISH_MAC: begin
                     valid_in <= 1'b0;
-                    wr_en    <= 1'b1;
-                    state    <= S_WRITE;
+                    wr_en    <= 1'b0;
+                    state    <= S_LATCH;
                 end
 
-                // Write quantized int16 to output SRAM bank and advance loop counters
+                // Cycle 2: Barrel shifter settles & latches into quant_reg flip-flop
+                S_LATCH: begin
+                    wr_en <= 1'b1;
+                    state <= S_WRITE;
+                end
+
+                // Cycle 3: Write registered quant_reg cleanly into SPRAM
                 S_WRITE: begin
                     wr_en <= 1'b0;
                     if (k_idx + 8'd1 < cur_K) begin

@@ -71,10 +71,21 @@ SB_MAC16 #(
 
 wire signed [31:0] shifted = acc_raw >>> shift_amt;
 
-// Saturation clamp into signed int16 [-32768, +32767]
-assign quant_out = (shifted >  32'sd32767) ?  16'sd32767 :
-                   (shifted < -32'sd32768) ? -16'sd32768 :
-                   shifted[15:0];
+// Fast Two's Complement overflow check: valid int16 has bits [31:15] all 0s or all 1s
+wire pos_ovf = ~shifted[31] & (|shifted[30:15]);
+wire neg_ovf =  shifted[31] & (~&shifted[30:15]);
+
+assign quant_out = pos_ovf ?  16'sd32767 :
+                   neg_ovf ? -16'sd32768 :
+                              shifted[15:0];
 
 endmodule
 `default_nettype wire
+
+// Saturation clamp into signed int16 [-32768, +32767]
+//assign quant_out = (shifted >  32'sd32767) ?  16'sd32767 :
+//                  (shifted < -32'sd32768) ? -16'sd32768 :
+//                   shifted[15:0];
+//
+//endmodule
+//`default_nettype wire

@@ -22,7 +22,7 @@ module top #(
     generate
         if (SIM_MODE == 0) begin : gen_hw_clk
             SB_HFOSC #(
-                .CLKHF_DIV("0b00")
+                .CLKHF_DIV("0b01") // 01 = 24.0 MHz (matches iCE40UP5K DSP+SPRAM Fmax!)
             ) u_hfosc (
                 .CLKHFPU(1'b1),
                 .CLKHFEN(1'b1),
@@ -224,6 +224,12 @@ module top #(
     wire signed [31:0] acc_raw;
     wire signed [15:0] quant_out;
 
+    // Pipeline register between barrel shifter and SPRAM write port
+    reg signed [15:0] quant_reg = 16'sd0;
+    always @(posedge clk) begin
+        quant_reg <= quant_out;
+    end
+    
     // When idle, default a_to_b = 1 (pointing read port at Bank A) except on the 1 cycle host writes Bank A!
     wire               mem_a_to_b  = fsm_busy ? fsm_a_to_b    : ~host_spram_wen;
     wire        [15:0] mem_rd_addr = fsm_busy ? fsm_rd_addr   : host_addr;
