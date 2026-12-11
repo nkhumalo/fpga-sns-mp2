@@ -48,6 +48,9 @@ module top #(
     reg        tx_load = 1'b0;
     reg  [7:0] tx_byte = 8'd0;
 
+    wire spi_miso_inner;
+    assign spi_miso = spi_cs_n ? 1'bz : spi_miso_inner;
+    
     spi_worker u_spi (
         .clk(clk), .rst(rst),
         .spi_cs_n(spi_cs_n), .spi_sck(spi_sck),
