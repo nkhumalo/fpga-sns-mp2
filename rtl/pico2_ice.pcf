@@ -1,10 +1,7 @@
-# Default pico2-ice SPI bus pins between RP2350B and iCE40UP5K-SG48
 set_io spi_sck    15
 set_io spi_cs_n   16
-set_io spi_mosi   17
-set_io spi_miso   14
-
-# Status output pins & unused simulation clock pin
+set_io spi_mosi   14
+set_io spi_miso   17
 set_io led_busy_n 2
 set_io led_done_n 3
 set_io -nowarn sim_clk 35

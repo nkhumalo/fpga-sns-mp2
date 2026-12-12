@@ -50,15 +50,33 @@ module top #(
 
     wire spi_miso_inner;
     assign spi_miso = spi_cs_n ? 1'bz : spi_miso_inner;
-    
+
     spi_worker u_spi (
         .clk(clk), .rst(rst),
         .spi_cs_n(spi_cs_n), .spi_sck(spi_sck),
-        .spi_mosi(spi_mosi), .spi_miso(spi_miso),
+        .spi_mosi(spi_mosi), .spi_miso(spi_miso_inner), // <-- Must say spi_miso_inner here!
         .frame_active(frame_active),
         .rx_valid(rx_valid), .rx_byte(rx_byte),
         .tx_load(tx_load),   .tx_byte(tx_byte)
     );
+    // 2. SPI Worker Interface
+    //wire       frame_active;
+    //wire       rx_valid;
+    //wire [7:0] rx_byte;
+    //reg        tx_load = 1'b0;
+    //reg  [7:0] tx_byte = 8'd0;
+
+    //wire spi_miso_inner;
+    //assign spi_miso = spi_cs_n ? 1'bz : spi_miso_inner;
+
+    //spi_worker u_spi (
+      //  .clk(clk), .rst(rst),
+        //.spi_cs_n(spi_cs_n), .spi_sck(spi_sck),
+        //.spi_mosi(spi_mosi), .spi_miso(spi_miso),
+        //.frame_active(frame_active),
+        //.rx_valid(rx_valid), .rx_byte(rx_byte),
+        //.tx_load(tx_load),   .tx_byte(tx_byte)
+    //);
 
     // 3. Tensor Engine Signals & 32-bit Hardware Cycle Counter
     reg         fsm_start = 1'b0;
